@@ -1,0 +1,31 @@
+name: MW Weekly Briefing
+
+on:
+  schedule:
+    - cron: "0 13 * * 2"  # Tuesdays 2pm BST (1pm UTC); shifts to 3pm in winter (GMT)
+  workflow_dispatch:       # allow manual runs
+
+jobs:
+  briefing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt
+
+      - run: python scripts/generate_briefing.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.BRIEFER_GITHUB_TOKEN }}
+          GITHUB_OWNER: ${{ secrets.GITHUB_OWNER }}
+          GITHUB_REPO: ${{ secrets.GITHUB_REPO }}
+          GITHUB_REPO_FRONTEND: ${{ secrets.GITHUB_REPO_FRONTEND }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          NOTION_MEETINGS_DB: ${{ secrets.NOTION_MEETINGS_DB }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}

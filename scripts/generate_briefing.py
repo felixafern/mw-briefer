@@ -318,12 +318,15 @@ Today: {today}. PR window: since {since_date}.
 --- MW-RELATED PULL REQUESTS SINCE LAST MEETING ---
 {prs_text}
 
-The meeting transcripts are raw — extract what's relevant yourself. Look for: things Otto committed to doing, action items, open questions, unresolved decisions, and anything MW asked for.
+The meeting transcripts are raw — extract what's relevant yourself. Look for: things Otto (our company) committed to doing, action items, open questions, unresolved decisions, and anything MW asked for.
 
 Produce a briefing in exactly this structure, using Slack formatting only (*bold* for headers, • for bullets, numbers for lists). No markdown other than Slack markdown (no **, no #). Keep it scannable — read in 2 minutes, not studied.
 
 *Summary*
-2-3 sentences. Stick strictly to facts: what the team has been focused on since the last meeting (based on the PRs), and what today's call needs to cover (based on open questions and decisions). No sentiment, no mood, no speculation.
+2-3 sentences. Stick strictly to facts: what Otto has been focused on since the last meeting (based on the PRs), and what today's call needs to cover (based on open questions and decisions). No sentiment, no mood, no speculation.
+
+*Actions from last meeting*
+A short list of actions that were agreed or committed to in the previous meeting — things Otto (our company) committed to delivering, things MW asked for, or follow-ups that were explicitly flagged from either side. Label each item with (Otto) or (MW) to show who owns it. Mark each as done (if there's a matching PR or evidence it was completed) or outstanding. Omit this section if no clear actions were identified.
 
 *Call agenda*
 A numbered list of things to cover today, drawn from open questions and any unresolved or pending decisions across both meetings. Order by importance. Be specific — frame each as something to get an answer or decision on, not a vague topic.

@@ -2,7 +2,7 @@ name: MW Weekly Briefing
 
 on:
   schedule:
-    - cron: "0 13 * * 2"  # Tuesdays 2pm BST (1pm UTC); shifts to 3pm in winter (GMT)
+    - cron: "0 7 * * 1-5"  # Weekdays 8am BST (7am UTC); checks Notion for meetings that day
   workflow_dispatch:       # allow manual runs
 
 jobs:

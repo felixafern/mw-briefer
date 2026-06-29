@@ -135,13 +135,25 @@ def notion_headers():
     }
 
 
-def fetch_mw_meetings(limit=2):
+MEETING_FILTERS = {
+    "working-group": {
+        "and": [
+            {"property": "Meeting Title", "title": {"contains": "Mattioli"}},
+            {"property": "Meeting Type", "select": {"equals": "Working Group"}},
+        ]
+    },
+    "unblocker": {"property": "Meeting Title", "title": {"contains": "MW-Otto Unblocker"}},
+}
+
+
+def fetch_prev_meetings_of_type(meeting_type, before_date, limit=2):
+    """Return the most recent meetings of the given type before before_date."""
     url = f"https://api.notion.com/v1/databases/{NOTION_MEETINGS_DB}/query"
     payload = {
         "filter": {
             "and": [
-                {"property": "Meeting Title", "title": {"contains": "Mattioli"}},
-                {"property": "Meeting Type", "select": {"equals": "Working Group"}},
+                {"property": "Date", "date": {"before": before_date}},
+                MEETING_FILTERS[meeting_type],
             ]
         },
         "sorts": [{"property": "Date", "direction": "descending"}],
@@ -207,7 +219,7 @@ def call_anthropic(prompt):
             "content-type": "application/json",
         },
         json={
-            "model": "claude-sonnet-4-20250514",
+            "model": "claude-sonnet-4-6",
             "max_tokens": 2048,
             "messages": [{"role": "user", "content": prompt}],
         },
@@ -259,31 +271,29 @@ def delete_last_post():
 
 # --- Main ---
 
-def main():
-    print("Fetching Mattioli Woods working group meetings from Notion...")
-    meetings = fetch_mw_meetings(limit=2)
-    if not meetings:
-        print("No MW working group meetings found. Exiting.")
-        sys.exit(1)
+def run_briefing_for_meeting(meeting_type, meeting_title, mw_identifiers, dry_run):
+    today = date.today().isoformat()
 
-    since_date = get_meeting_date(meetings[0])
+    prev_meetings = fetch_prev_meetings_of_type(meeting_type, today)
+    if not prev_meetings:
+        print(f"No previous {meeting_type} meeting found. Skipping.")
+        return
+
+    since_date = get_meeting_date(prev_meetings[0])
     if not since_date:
-        print("Could not determine meeting date. Exiting.")
-        sys.exit(1)
+        print(f"Could not determine previous meeting date for {meeting_type}. Skipping.")
+        return
 
-    print("Fetching MW issue identifiers from Linear...")
-    mw_identifiers = fetch_mw_linear_identifiers()
-    print(f"Found {len(mw_identifiers)} MW issues in Linear.")
-
-    print(f"Fetching merged PRs since {since_date}...")
+    print(f"  Since date: {since_date}")
+    print(f"  Fetching merged PRs...")
     backend_prs = fetch_merged_prs_since(GITHUB_OWNER, GITHUB_REPO, since_date)
     frontend_prs = fetch_merged_prs_since(GITHUB_OWNER, GITHUB_REPO_FRONTEND, since_date)
 
     all_prs = backend_prs + frontend_prs
     mw_prs = [pr for pr in all_prs if is_mw_pr(pr, mw_identifiers)]
 
-    print(f"Total merged PRs: {len(all_prs)} ({len(backend_prs)} backend, {len(frontend_prs)} frontend)")
-    print(f"MW-related PRs: {len(mw_prs)}")
+    print(f"  Total merged PRs: {len(all_prs)} ({len(backend_prs)} backend, {len(frontend_prs)} frontend)")
+    print(f"  MW-related PRs: {len(mw_prs)}")
 
     pr_lines = []
     for pr in mw_prs:
@@ -292,23 +302,22 @@ def main():
 
     prs_text = "\n\n".join(pr_lines) if pr_lines else "No MW-related PRs found."
 
-    print("Extracting meeting context from Notion...")
-    meeting_contexts = [format_meeting_context(m) for m in meetings]
+    print(f"  Extracting meeting context from Notion...")
+    meeting_contexts = [format_meeting_context(m) for m in prev_meetings]
     meetings_text = "\n\n---\n\n".join(meeting_contexts)
 
-    if "--dry-run" in sys.argv:
+    if dry_run:
         print("\n" + "─" * 60)
-        print("DEBUG: MW PRs")
+        print(f"DEBUG: MW PRs for {meeting_title}")
         print("─" * 60)
         print(prs_text)
         print("\n" + "─" * 60)
-        print("DEBUG: MEETING TRANSCRIPTS")
+        print(f"DEBUG: MEETING TRANSCRIPTS for {meeting_title}")
         print("─" * 60)
         print(meetings_text[:3000] + ("…" if len(meetings_text) > 3000 else ""))
         print("─" * 60 + "\n")
 
-    today = date.today().isoformat()
-    prompt = f"""You are preparing a pre-call briefing for a CTO about to join a Mattioli Woods (MW) working group call.
+    prompt = f"""You are preparing a pre-call briefing for a CTO about to join a Mattioli Woods (MW) meeting: {meeting_title}.
 
 Today: {today}. PR window: since {since_date}.
 
@@ -337,22 +346,50 @@ What has actually shipped or been worked on, based on the PRs. One concise plain
 *Watch points*
 Risks, blockers, or anything that could erode client trust if not addressed. Bullets only. Only include real concerns — omit this section entirely if there are none."""
 
-    print("Generating briefing via Anthropic API...")
+    print(f"  Generating briefing via Anthropic API...")
     briefing = call_anthropic(prompt)
 
-    header = f"*MW Weekly Brief — {today}*\n\n"
+    full_message = f"*{meeting_title} Brief — {today}*\n\n" + briefing
 
-    full_message = header + briefing
-
-    if "--dry-run" in sys.argv:
-        output_path = os.path.expanduser("~/Desktop/mw_briefing_draft.txt")
+    if dry_run:
+        output_path = os.path.expanduser(f"~/Desktop/mw_briefing_{meeting_type}_draft.txt")
         with open(output_path, "w") as f:
             f.write(full_message)
-        print(f"Draft saved to {output_path}")
+        print(f"  Draft saved to {output_path}")
     else:
-        print("Posting to Slack...")
+        print(f"  Posting to Slack...")
         post_to_slack(full_message)
-        print("Done.")
+        print(f"  Done.")
+
+
+MEETING_TYPE_TITLES = {
+    "unblocker": "MW-Otto Unblocker",
+    "working-group": "Mattioli Woods Working Group",
+}
+
+
+def main():
+    dry_run = "--dry-run" in sys.argv
+
+    # --force <meeting-type> skips the Notion today-check
+    force_type = None
+    if "--force" in sys.argv:
+        idx = sys.argv.index("--force")
+        if idx + 1 < len(sys.argv):
+            force_type = sys.argv[idx + 1]
+
+    # Default anchors on the Working Group session (the substantive recurring
+    # meeting); Unblockers are often cancelled/thin, so run those via --force.
+    meeting_type = force_type or "working-group"
+    meeting_types = [(meeting_type, MEETING_TYPE_TITLES.get(meeting_type, meeting_type))]
+
+    print("Fetching MW issue identifiers from Linear...")
+    mw_identifiers = fetch_mw_linear_identifiers()
+    print(f"Found {len(mw_identifiers)} MW issues in Linear.")
+
+    for meeting_type, meeting_title in meeting_types:
+        print(f"\nGenerating briefing for: {meeting_title} ({meeting_type})")
+        run_briefing_for_meeting(meeting_type, meeting_title, mw_identifiers, dry_run)
 
 
 if __name__ == "__main__":
